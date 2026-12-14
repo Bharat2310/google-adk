@@ -5,7 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "google-adk>=2.11.0",
+    "google-adk[mcp,mpc]>=2.11.0",
     "langchain-tavily>=0.2.18",
     "litellm>=1.113.2",
     "tzdata>=2026.6",
