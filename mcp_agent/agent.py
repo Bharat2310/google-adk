@@ -1,26 +1,50 @@
 from google.adk.agents.llm_agent import Agent
 from google.adk.models import LiteLlm
 from google.adk.tools.mcp_tool import McpToolset
-from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
+from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams, StreamableHTTPConnectionParams
 from mcp import StdioServerParameters
 from pathlib import Path
+from dotenv import load_dotenv
+import os
 
 folder = Path(__file__).parent.joinpath("files").resolve()
 folder.mkdir(exist_ok = True)
 
+load_dotenv()
 
+github_token  = os.getenv("GITHUB_TOKEN")
+if not github_token:
+    raise ValueError("add github token in .env file")
 root_agent = Agent(
-    model=LiteLlm(model = "groq/openai/gpt-oss-120b"),
+    model=LiteLlm(model = "gemini/gemini-3.1-flash-lite"),
     name='file_system_agent',
-    description='A helpful assistant for user questions.',
-    instruction=f"help user manage file in {folder}, use absolute path",
-    tools = [
+    instruction=f"""
+You have access to filesystem and GitHub MCP servers.
+Use their tools to manage local files and handle GitHub workflows.
+Local files are located in {folder}. Use absolute paths for filesystem operations.
+""",
+    tools=[
+        # Read files from the local machine.
         McpToolset(
             connection_params=StdioConnectionParams(
-                server_params= StdioServerParameters(
-                    command = "npx",
-                    args = ["-y", "@modelcontextprotocol/server-filesystem", str(folder)]
+                server_params=StdioServerParameters(
+                    command="npx",
+                    args=[
+                        "-y",
+                        "@modelcontextprotocol/server-filesystem",
+                        str(folder),
+                    ],
                 )
+            )
+        ),
+
+        # Github MCP Server
+        McpToolset(
+            connection_params=StreamableHTTPConnectionParams(
+                url="https://api.githubcopilot.com/mcp/",
+                headers={
+                    "Authorization": f"Bearer {github_token}",
+                }
             )
         )
     ]
