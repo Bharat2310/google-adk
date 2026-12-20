@@ -1,4 +1,4 @@
-MODEL = "gemini-3.5-flash-lite"  # change the model here
+MODEL = "gemini-3.1-flash-lite"  # change the model here
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 

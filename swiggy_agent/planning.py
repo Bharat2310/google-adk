@@ -1,7 +1,7 @@
 from google.adk.tools import ToolContext
 from .config import DAYS
 from .menu import pick_dishes
-from .pools import discount
+from .pools import discount, _pool_key, _pool_view
 
 
 def _norm_group(g):
@@ -21,7 +21,8 @@ def _plan_summary(tool_context):
     plan = tool_context.state.get("plan", {})
     sizes = tool_context.state.get("group_sizes", {})
     pools = tool_context.state.get("app:pools", {})
-    pct = discount(pools.get(tool_context.state.get("my_pool", ""), 0))
+    pool_size = pools.get(tool_context.state.get("my_pool", ""), 0)
+    pct = discount(pool_size)
     groups, lines, grand = {}, [], 0
     for group, days in plan.items():
         n = sizes.get(group, 1)
@@ -35,15 +36,22 @@ def _plan_summary(tool_context):
         for d in DAYS:
             if d in days:
                 m = days[d]
-                tag = " (skipped)" if m["skipped"] else ""
-                lines.append(f"- {d}: {m['dish']} from {m['restaurant']}, ₹{m['price']}{tag}")
+                if m["skipped"]:
+                    lines.append(f"- {d}: skipped (not ordered)")
+                else:
+                    lines.append(f"- {d}: {m['dish']} from {m['restaurant']}, ₹{m['price']}")
         lines.append("")
         lines.append(f"Per student: ₹{per_student}. Group total: ₹{total}.")
         lines.append("")
+    total_students = sum(sizes.get(g, 1) for g in plan)
     after = round(grand * (1 - pct / 100))
-    lines.append(f"**Grand total: ₹{grand}.** Pool discount {pct}%: "
-                 f"₹{after} to pay, saving ₹{grand - after}.")
+    lines.append(f"**Students in this order: {total_students}.** "
+                 f"Wing pool: {pool_size} students, {pct}% discount.")
+    lines.append("")
+    lines.append(f"**Grand total: ₹{grand}.** After discount: ₹{after} to pay, "
+                 f"saving ₹{grand - after}.")
     return {"display": "\n".join(lines), "groups": groups, "grand_total": grand,
+            "students": total_students, "pool_size": pool_size,
             "discount_percent": pct, "total_after_discount": after}
 
 
@@ -89,6 +97,7 @@ def auto_plan(group: str, restaurant_id: str, tool_context: ToolContext) -> dict
                          "restaurant": menu["name"], "restaurant_id": str(restaurant_id),
                          "dish_id": d["id"], "skipped": False}
                    for day, d in zip(DAYS, chosen)}
+    tool_context.state["last_restaurant_id"] = str(restaurant_id)
     tool_context.state["plan"] = plan
     return {"group": group, "restaurant": menu["name"], "some_dishes_repeat": repeats}
 
@@ -119,6 +128,37 @@ def skip_meal(group: str, day: str, tool_context: ToolContext) -> dict:
     days[day] = {**days[day], "skipped": True}
     plan[group] = days
     tool_context.state["plan"] = plan
+    return _plan_summary(tool_context)
+
+
+def add_students(wing: str, slot: str, veg: int, non_veg: int, high_protein: int,
+                 tool_context: ToolContext) -> dict:
+    """Adds newly joined students to the order and the wing pool, by diet group. Plans meals for any new group and returns the updated plan."""
+    added = {"veg": veg, "non-veg": non_veg, "high-protein": high_protein}
+    added = {g: n for g, n in added.items() if n > 0}
+    if not added:
+        return {"error": "Ask the user how many of the new students are veg, non-veg "
+                         "and high-protein. Do not guess."}
+    sizes = dict(tool_context.state.get("group_sizes", {}))
+    for g, n in added.items():
+        sizes[g] = sizes.get(g, 0) + n
+    tool_context.state["group_sizes"] = sizes
+
+    pools = dict(tool_context.state.get("app:pools", {}))
+    key = _pool_key(wing, slot)
+    pools[key] = pools.get(key, 0) + sum(added.values())
+    tool_context.state["app:pools"] = pools
+    tool_context.state["my_pool"] = key
+
+    # a diet group with no plan yet gets one from the same restaurant
+    rid = tool_context.state.get("last_restaurant_id")
+    for g in added:
+        if g not in tool_context.state.get("plan", {}):
+            if not rid:
+                return {"error": "No restaurant chosen yet. Plan the week first."}
+            result = auto_plan(g, rid, tool_context)
+            if "error" in result:
+                return result
     return _plan_summary(tool_context)
 
 

@@ -6,7 +6,7 @@ from .swiggy_mcp import swiggy
 from .menu import compact_menu
 from .pools import join_wing_pool, pool_status, simulate_pool_total, reset_demo_pools
 from .planning import (save_preferences, set_groups, auto_plan,
-                       set_meal, skip_meal, show_plan)
+                       set_meal, skip_meal, show_plan, add_students)
 from .events import plan_event
 
 root_agent = Agent(
@@ -16,6 +16,6 @@ root_agent = Agent(
     tools=[swiggy, save_preferences, set_groups,
            join_wing_pool, pool_status, simulate_pool_total, reset_demo_pools,
            auto_plan, set_meal, skip_meal, show_plan,
-           plan_event],
+           plan_event, add_students],
     after_tool_callback=compact_menu,
 )
