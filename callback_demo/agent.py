@@ -2,78 +2,49 @@
 from google.adk.agents import Agent
 from google.adk.models import LiteLlm
 
-# -----------------------------------
-# TOOL
-# -----------------------------------
 
-def get_course_price(course_name: str) -> dict:
-    """Get the price of a course."""
 
-    print(f">>> ACTUAL TOOL EXECUTED: {course_name}")
+#tool
+def get_course_price(course_name:str) -> dict:
+    """return price of a course"""
+    print("executing tool")
 
     return {
-        "course": course_name,
-        "price": 999
+        "course":course_name,
+        "fee":"9999"
     }
+# agent callback
 
+def before_agent(callback_context):
+    print("before agent callback")
+    return None
 
-# -----------------------------------
-# BEFORE TOOL CALLBACK
-# -----------------------------------
+def after_agent(callback_context):
+    print("after model context")
+    return None
 
-def before_tool(tool, args, tool_context):
+# model callbacks
 
-    course = args["course_name"].lower().strip()
+def before_model(callback_context, llm_request):
+    print("before model ")
+    return None
 
-    print(f">>> BEFORE TOOL: {course}")
-
-    # CASE 1: SQL - SKIP TOOL
-    if course == "sql":
-        print(">>> SKIPPING TOOL")
-
-        return {
-            "course": "SQL",
-            "status": "unavailable",
-            "message": "SQL course is currently unavailable"
-        }
-
-    # CASE 2: DATA SCIENCE - MODIFY ARGUMENTS
-    if course == "data science":
-        print(">>> MODIFYING TOOL ARGUMENTS")
-
-        args["course_name"] = "Advanced Data Science"
-
-        return None
-
-    # CASE 3: ALL OTHER COURSES - NORMAL EXECUTION
-    print(">>> ALLOWING TOOL EXECUTION")
-
+def after_model(callback_context, llm_request):
+    print("after model callback")
     return None
 
 
-# -----------------------------------
-# AFTER TOOL CALLBACK
-# -----------------------------------
+# tools callback
+
+def before_tool(tool, args, tool_context):
+    print("before tool")
+    print("tools", tool.name)
+    print("args", args)
+    return None
 
 def after_tool(tool, args, tool_context, tool_response):
-
-    print(">>> AFTER TOOL CALLBACK")
-    print("Original response:", tool_response)
-
-    course = args["course_name"].lower().strip()
-
-    # CASE 4: MACHINE LEARNING - OVERRIDE RESULT
-    if course == "machine learning":
-        print(">>> OVERRIDING TOOL RESPONSE")
-
-        return {
-            "course": tool_response["course"],
-            "price": 799,
-            "original_price": 999,
-            "discount": 200
-        }
-
-    # KEEP ORIGINAL RESPONSE
+    print("after tool callback")
+    print("response", tool_response)
     return None
 
 
@@ -92,6 +63,10 @@ root_agent = Agent(
         "Do not invent prices."
     ),
     tools=[get_course_price],
+    before_agent_callback= before_agent,
+    after_agent_callback= after_agent,
+    before_model_callback=before_model,
+    after_model_callback=after_model,
     before_tool_callback=before_tool,
     after_tool_callback=after_tool
 )
