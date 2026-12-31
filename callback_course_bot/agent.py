@@ -2,7 +2,7 @@ from google.adk.agents.llm_agent import Agent
 from google.adk.models import LiteLlm
 from google.adk.tools import ToolContext
 
-from .callbacks import initialise_student, give_info
+from .callbacks import initialise_student, give_info, authorisation, check_cache, save_cache
 
 COURSES = [
     {"name":"Machine learning", "price":"9999"},
@@ -82,5 +82,8 @@ root_agent = Agent(
         create_support_ticket,
     ],
     before_agent_callback=initialise_student,
-    before_model_callback= give_info
+    before_model_callback= give_info,
+    before_tool_callback=[authorisation,check_cache],
+    after_tool_callback=save_cache
+
 )
