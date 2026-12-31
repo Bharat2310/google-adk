@@ -1,4 +1,7 @@
+from . import cache
 from .config import PROTEIN_WORDS, SIDE_WORDS, MIN_MEAL_PRICE
+
+CACHEABLE = ("search_restaurants", "get_restaurant_menu")
 
 
 def walk_items(categories):
@@ -45,23 +48,15 @@ def pick_dishes(dishes, group, budget):
     return out
 
 
-def compact_menu(tool, args, tool_context, tool_response):
-    """after_tool_callback: shrinks Swiggy results and saves menus in state."""
-    if tool.name == "search_restaurants":
-        sc = tool_response.get("structuredContent") if isinstance(tool_response, dict) else None
-        rs = sc.get("restaurants") if isinstance(sc, dict) else None
-        if not isinstance(rs, list):
-            return None
-        keep = ("id", "name", "availabilityStatus", "avgRating", "avgRatingString",
-                "deliveryTime", "distance", "slaString", "cuisines")
-        return {"restaurants": [{k: r[k] for k in keep if k in r} for r in rs[:8]]}
+def _trim_restaurants(sc):
+    keep = ("id", "name", "availabilityStatus", "avgRating", "avgRatingString",
+            "deliveryTime", "distance", "slaString", "cuisines")
+    return {"restaurants": [{k: r[k] for k in keep if k in r}
+                            for r in sc["restaurants"][:8]]}
 
-    if tool.name != "get_restaurant_menu":
-        return None
-    data = tool_response.get("structuredContent") if isinstance(tool_response, dict) else None
-    if not data:
-        return None
 
+def _ingest_menu(data, tool_context):
+    """Saves a menu page's dishes in session state and returns the short view for the model."""
     prefs = tool_context.state.get("prefs", {})
     budget, diet = prefs.get("budget"), prefs.get("diet", "")
     r = data.get("restaurant", {})
@@ -106,3 +101,33 @@ def compact_menu(tool, args, tool_context, tool_response):
             "cheapest_if_none": [] if ok else cheapest,
             "page": data.get("page"), "has_more_pages": data.get("hasMore"),
             "note": f"Menu saved. Use restaurant_id {rid} when planning."}
+
+
+def cached_swiggy(tool, args, tool_context):
+    """before_tool_callback: answers from the cache so the Swiggy call is skipped."""
+    if tool.name not in CACHEABLE:
+        return None
+    data = cache.get(tool.name, args)
+    if data is None:
+        return None
+    if tool.name == "search_restaurants":
+        return _trim_restaurants(data)
+    return _ingest_menu(data, tool_context)
+
+
+def compact_menu(tool, args, tool_context, tool_response):
+    """after_tool_callback: stores fresh Swiggy results in the cache and shrinks them."""
+    if tool.name not in CACHEABLE:
+        return None
+    sc = tool_response.get("structuredContent") if isinstance(tool_response, dict) else None
+    if not isinstance(sc, dict):
+        return None  # errors and already-cached answers pass through unchanged
+
+    if tool.name == "search_restaurants":
+        if not isinstance(sc.get("restaurants"), list):
+            return None
+        cache.put(tool.name, args, sc)
+        return _trim_restaurants(sc)
+
+    cache.put(tool.name, args, sc)
+    return _ingest_menu(sc, tool_context)
